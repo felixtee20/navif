@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071321">
+<title>NAVIF – Deine Welt. Deine Route.</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:dark;--bg:#071321;--panel:#0d2031;--line:#244459;--cyan:#45e5e8;--muted:#a5bac8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top right,#12344a,#071321 55%);color:#effaff;font:16px system-ui,sans-serif}
+header{padding:20px 5vw;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;background:#071321dd;position:sticky;top:0;z-index:500}.logo{font-size:27px;font-weight:900;letter-spacing:5px;color:var(--cyan)}header small,.muted{color:var(--muted)}
+main{max-width:1200px;margin:auto;padding:28px 16px}.hero{margin-bottom:20px}.hero h1{font-size:clamp(30px,5vw,48px);margin:0 0 6px}.hero p{color:var(--muted);margin:0}
+.layout{display:grid;grid-template-columns:320px 1fr;gap:15px}.panel{background:linear-gradient(145deg,#10283b,#0a1a29);border:1px solid var(--line);border-radius:18px;padding:18px}h2{font-size:18px;margin:0 0 14px}
+label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}input,select{width:100%;padding:13px;border:1px solid var(--line);border-radius:10px;background:#071522;color:white;font-size:16px}
+button{width:100%;padding:13px;border:0;border-radius:10px;background:var(--cyan);color:#04212a;font-weight:800;font-size:15px;margin-top:10px}button.secondary{background:#17364b;color:white;border:1px solid #31556a}button:disabled{opacity:.55}
+#map{height:560px;border-radius:13px;background:#10283b}.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.stat{background:#071522;padding:11px;border:1px solid var(--line);border-radius:10px}.stat b{display:block;color:var(--cyan);font-size:20px}.stat span{font-size:11px;color:var(--muted)}#status{font-size:13px;color:var(--muted);line-height:1.5;min-height:42px;margin-top:12px}.note{font-size:12px;line-height:1.5;color:#bfd3df;background:#102638;border-left:3px solid var(--cyan);padding:10px;margin-top:12px}
+footer{text-align:center;color:#8299a8;font-size:12px;padding:25px}
+@media(max-width:780px){.layout{grid-template-columns:1fr}#map{height:430px}header{padding:16px}}
+</style></head>
+<body>
+<header><div><div class="logo">NAVIF</div><small>DEINE WELT. DEINE ROUTE.</small></div><small>FRÜHE WEB-VORSCHAU</small></header>
+<main><section class="hero"><h1>Dein Weg beginnt hier.</h1><p>Weltkarte erkunden und einen Routenvorschlag berechnen.</p></section>
+<div class="layout"><section class="panel"><h2>Route planen</h2>
+<label for="start">Startadresse oder Ort</label><input id="start" placeholder="z. B. Thun Bahnhof">
+<label for="dest">Zieladresse oder Ort</label><input id="dest" placeholder="z. B. Bern Bahnhof">
+<label for="mode">Verkehrsmittel</label><select id="mode"><option value="driving">Auto</option><option disabled>Zu Fuss – folgt später</option><option disabled>Velo – folgt später</option></select>
+<button id="route">Route berechnen</button><button class="secondary" id="location">Meinen Standort anzeigen</button>
+<div class="stats"><div class="stat"><b id="distance">–</b><span>STRECKE</span></div><div class="stat"><b id="time">–</b><span>ZEITSCHÄTZUNG</span></div></div>
+<div id="status" role="status">Bereit. Gib Start und Ziel ein.</div>
+<div class="note">Noch kein vollwertiges Navigationssystem: keine Live-Verkehrsdaten, Baustellen, Sprachansagen oder automatische Neuberechnung. Die öffentlichen Karten- und Routendienste können begrenzt oder zeitweise nicht verfügbar sein.</div>
+</section><section class="panel" style="padding:8px"><div id="map" aria-label="Weltkarte"></div></section></div></main>
+<footer>Kartendaten © OpenStreetMap-Mitwirkende · NAVIF-Prototyp</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const statusBox=document.getElementById('status');const say=t=>statusBox.textContent=t;
+if(!window.L){say('Karte konnte nicht geladen werden. Bitte Internetverbindung prüfen.');}
+else{
+const map=L.map('map').setView([46.8,8.2],8);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+let routeLine=null,markers=[];
+async function geocode(q){const response=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q));if(!response.ok)throw Error('Adresssuche nicht erreichbar.');const hits=await response.json();if(!hits.length)throw Error('Ort nicht gefunden: '+q);return [Number(hits[0].lat),Number(hits[0].lon)];}
+document.getElementById('route').onclick=async()=>{const a=document.getElementById('start').value.trim(),b=document.getElementById('dest').value.trim();if(!a||!b){say('Bitte Start und Ziel eingeben.');return;}const btn=document.getElementById('route');btn.disabled=true;say('Suche Adressen …');
+try{const [s,e]=await Promise.all([geocode(a),geocode(b)]);say('Berechne Autoroute …');const res=await fetch('https://router.project-osrm.org/route/v1/driving/'+s[1]+','+s[0]+';'+e[1]+','+e[0]+'?overview=full&geometries=geojson');if(!res.ok)throw Error('Routendienst nicht erreichbar.');const data=await res.json();if(data.code!=='Ok'||!data.routes.length)throw Error('Keine Route gefunden.');if(routeLine)map.removeLayer(routeLine);markers.forEach(m=>map.removeLayer(m));routeLine=L.geoJSON(data.routes[0].geometry,{style:{color:'#35e3e8',weight:6}}).addTo(map);markers=[L.marker(s).addTo(map).bindPopup('Start'),L.marker(e).addTo(map).bindPopup('Ziel')];map.fitBounds(routeLine.getBounds(),{padding:[25,25]});document.getElementById('distance').textContent=(data.routes[0].distance/1000).toFixed(1)+' km';document.getElementById('time').textContent=Math.max(1,Math.round(data.routes[0].duration/60))+' min';say('Route angezeigt. Fahrzeit ohne aktuelle Verkehrslage.');}
+catch(err){say(err.message+' Bitte später erneut versuchen oder die Website in Safari öffnen.');}finally{btn.disabled=false;}};
+document.getElementById('location').onclick=()=>{if(!navigator.geolocation){say('Standortfunktion nicht unterstützt.');return;}say('Bitte Standortfreigabe erlauben …');navigator.geolocation.getCurrentPosition(p=>{const pos=[p.coords.latitude,p.coords.longitude];map.setView(pos,15);L.marker(pos).addTo(map).bindPopup('Dein Standort').openPopup();document.getElementById('start').value=pos[0].toFixed(5)+', '+pos[1].toFixed(5);say('Standort markiert.');},()=>say('Standort nicht verfügbar oder nicht freigegeben.'));};
+}
+</script></body></html>
